@@ -16,7 +16,7 @@ environment ships Boost 1.90. C++20 is required.
 
 Everything is in namespace `boost_config`. Include the umbrella header
 `boost_config/boost_config.hpp`, or the individual headers
-(`Documented.hpp`, `type_name.hpp`, `json.hpp`, `jsonnet.hpp`).
+(`Documented.hpp`, `type_name.hpp`, `json.hpp`, `jsonnet.hpp`, `discovery.hpp`).
 
 ## Describing a schema
 
@@ -177,6 +177,29 @@ Notes:
   structs); override with a `config_type_name<T>` specialization if needed.
 - Only nested struct **fields** are walked for imports/recursion; the element
   type of a `std::vector<Struct>` is not (its default is an empty array).
+
+## Plugin schema discovery
+
+A struct can be made discoverable from a loaded plugin so a CLI tool can emit
+its Jsonnet factories without knowing the C++ type in advance. In **one** `.cpp`
+of the plugin:
+
+```cpp
+#include "boost_config/discovery.hpp"
+BOOST_CONFIG_EXPORT(MyConfig, my_ns::MyConfig)
+```
+
+This emits a non-`inline`, default-visibility, C-linkage function
+`boost_config_factories__MyConfig()` returning `factories_json<MyConfig>()` — the
+`jsonnet_factories<T>()` map serialized as a JSON object `{module: contents}`.
+Being non-`inline` and default-visibility guarantees a real, `dlsym`-able
+dynamic symbol even when the plugin is built with hidden visibility.
+
+A discovery tool scans a plugin's dynamic symbol table for the prefix
+`boost_config_factories__` (via `nm -D`, libelf, or `dl_iterate_phdr`),
+`dlsym`s each match, calls it, parses the JSON, and writes the `.libjsonnet`
+files. Field reflection stays on Boost.PFR — no member re-listing, and no
+Boost.Describe annotations are needed.
 
 ## Build
 

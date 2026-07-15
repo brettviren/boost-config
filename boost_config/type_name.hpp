@@ -20,6 +20,7 @@
 
 #include <array>
 #include <cctype>
+#include <map>
 #include <string>
 #include <type_traits>
 #include <typeinfo>
@@ -42,6 +43,14 @@ template <class T, std::size_t N>
 struct is_std_array<std::array<T, N>> : std::true_type {};
 template <class T>
 inline constexpr bool is_std_array_v = is_std_array<T>::value;
+
+// A std::map<std::string, V> models a JSON object with dynamic keys.
+template <class>
+struct is_std_map : std::false_type {};
+template <class K, class V, class C, class A>
+struct is_std_map<std::map<K, V, C, A>> : std::true_type {};
+template <class T>
+inline constexpr bool is_std_map_v = is_std_map<T>::value;
 
 // A config struct is an aggregate that is not itself a sequence, a raw array,
 // or a Documented wrapper -- i.e. something boost::pfr should decompose into
@@ -114,6 +123,10 @@ struct config_type_name<std::vector<T, A>> {
 template <class T, std::size_t N>
 struct config_type_name<std::array<T, N>> {
     static std::string get() { return "array"; }
+};
+template <class K, class V, class C, class A>
+struct config_type_name<std::map<K, V, C, A>> {
+    static std::string get() { return "object"; }
 };
 
 template <class T>

@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+#include "boost_config/type_name.hpp"
+
 using namespace boost_config;
 
 static int fails = 0;
@@ -95,6 +97,23 @@ int main()
             "function (f=2.0, flag=true, name=\"hi\", nums=[1, 2, 3], plain=5)"
             " { f: f, flag: flag, name: name, nums: nums, plain: plain }\n";
         check_eq(jsonnet_factory<Mixed>(), want_mixed, "Mixed literals golden");
+    }
+
+    // std::map<string,string> -> jsonnet object literal + "object" type name.
+    {
+        check(type_name<std::map<std::string, std::string>>() == "object",
+              "map type_name is object");
+
+        struct WithMap {
+            Documented<std::map<std::string, std::string>> tla{
+                std::map<std::string, std::string>{{"a", "1"}}, "the tlas"};
+            std::map<std::string, std::string> empty;
+        };
+        const std::string got = jsonnet_factory<WithMap>();
+        check(got.find("tla={ \"a\": \"1\" }") != std::string::npos, "map literal emitted");
+        check(got.find("empty={}") != std::string::npos, "empty map literal");
+        check(got.find("// @param tla (object) the tlas") != std::string::npos,
+              "map @param type is object");
     }
 
     return fails ? 1 : 0;

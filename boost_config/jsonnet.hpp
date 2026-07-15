@@ -131,6 +131,17 @@ std::string jsonnet_literal(V const& v)
         }
         return "[" + detail::join(elems, ", ") + "]";
     }
+    else if constexpr (is_std_map_v<V>) {
+        std::vector<std::string> pairs;
+        pairs.reserve(v.size());
+        for (auto const& [k, val] : v) {
+            pairs.push_back(detail::jsonnet_quote(k) + ": " + jsonnet_field_default(val));
+        }
+        if (pairs.empty()) {
+            return "{}";
+        }
+        return "{ " + detail::join(pairs, ", ") + " }";
+    }
     else {
         static_assert(sizeof(V) == 0, "no Jsonnet literal for this field type");
         return {};

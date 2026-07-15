@@ -1,6 +1,6 @@
 #pragma once
 
-// boost_config: describe a Phlex node's user-configuration schema as a plain
+// boost_config: describe a user-configuration schema as a plain
 // C++ struct and get, for free:
 //   - Documented<T>          compile-time docstrings attached to schema fields
 //   - boost::json (de)serialization of the schema (value_from / value_to)

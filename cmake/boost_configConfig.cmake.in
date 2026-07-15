@@ -1,6 +1,6 @@
 @PACKAGE_INIT@
 
-# boost_config: header-only config-schema helpers for Phlex nodes.
+# boost_config: header-only config-schema helpers.
 # Target: boost_config::boost_config
 # Deps: Boost (PFR + JSON + Core, all via the Boost::json component).
 

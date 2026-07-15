@@ -1,7 +1,7 @@
 # boost-config
 
-Header-only C++ helpers that let a Phlex node author describe the node's
-user-configuration schema as a plain C++ `struct` and get, for free:
+Header-only C++ helpers to describe a user-configuration schema as a plain C++
+`struct` and get, for free:
 
 - **`Documented<T>`** — attach a compile-time docstring to a schema field.
 - **`boost::json` (de)serialization** — turn the `boost::json::value` a node
@@ -65,8 +65,8 @@ auto grp = s.myparams.doc;  // the group docstring
 
 ## JSON (de)serialization
 
-A Phlex node receives its configuration as a `boost::json::value`. Turn it into
-the schema struct with `boost::json::value_to`, and serialize back with
+Configuration may be provided as a `boost::json::value` and converted to a
+struct with `boost::json::value_to`.  A struct may be serialized back with
 `boost::json::value_from`:
 
 ```cpp

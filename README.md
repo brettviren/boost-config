@@ -12,9 +12,171 @@ user-configuration schema as a plain C++ `struct` and get, for free:
 It is built entirely on [Boost](https://www.boost.org/): PFR (compile-time
 aggregate and field-name reflection), JSON, and Core (demangle). Boost ≥ 1.84
 is required for `boost::pfr` field-name reflection; the xerosere `gcc15`
-environment ships Boost 1.90.
+environment ships Boost 1.90. C++20 is required.
 
-> Full usage documentation is added by task `ddm-6zj.6`.
+Everything is in namespace `boost_config`. Include the umbrella header
+`boost_config/boost_config.hpp`, or the individual headers
+(`Documented.hpp`, `type_name.hpp`, `json.hpp`, `jsonnet.hpp`).
+
+## Describing a schema
+
+A schema is an ordinary aggregate `struct`. A field may be a scalar, a
+`std::vector<T>`, or another schema struct. Wrap any field in `Documented<T>`
+to attach a docstring; leave it a plain type if no docstring is wanted.
+
+```cpp
+#include "boost_config/boost_config.hpp"
+using boost_config::Documented;
+
+struct MyConfig {
+    Documented<int> x{1, "Docstring for the attribute 'x'..."};
+    float           y = 2.0f;   // undocumented field — plain type, no wrapper
+};
+```
+
+`Documented<T>` is transparent to use:
+
+```cpp
+MyConfig cfg;
+cfg.x = 5;          // write sugar
+cfg.x.value = 5;    // ... or the explicit member
+int i = cfg.x;      // read sugar (implicit conversion to T)
+auto d = cfg.x.doc; // the docstring (std::string_view)
+```
+
+Nested schema structs work the same way; `Documented<Struct>` inherits from the
+struct so member access stays transparent:
+
+```cpp
+struct MyParams {
+    Documented<int> a{1, "doc for a"};
+    Documented<int> b{2, "doc for b"};
+    Documented<int> c{3, "doc for c"};
+};
+
+struct MyStruct {
+    Documented<MyParams> myparams{ {1, 2, 3}, "doc for the whole myparams group" };
+};
+
+MyStruct s;
+s.myparams.a = 10;          // reach the nested field directly
+auto grp = s.myparams.doc;  // the group docstring
+```
+
+## JSON (de)serialization
+
+A Phlex node receives its configuration as a `boost::json::value`. Turn it into
+the schema struct with `boost::json::value_to`, and serialize back with
+`boost::json::value_from`:
+
+```cpp
+#include <boost/json.hpp>
+
+boost::json::value jv = /* the node's configuration */;
+auto cfg = boost::json::value_to<MyConfig>(jv);   // JSON -> struct
+boost::json::value out = boost::json::value_from(cfg); // struct -> JSON
+```
+
+For `boost::json::value_to`/`value_from` to find the conversions for a struct
+declared in your own namespace, opt in once, at namespace scope, right next to
+the struct:
+
+```cpp
+struct MyConfig { /* ... */ };
+BOOST_CONFIG_JSON(MyConfig)
+```
+
+The macro emits the `tag_invoke` hooks Boost.JSON looks up by argument-dependent
+lookup. **Nested structs reached through a top-level conversion do not need the
+macro** — the recursion calls the generic implementation directly. Only the
+type(s) you hand to `value_from`/`value_to` yourself need it.
+
+Field names in the JSON are the C++ member names. Nested structs become nested
+objects and `std::vector<T>` becomes an array (including vectors of structs).
+
+### Mismatch policy
+
+`value_to<S>` throws `boost_config::config_error` on an **unknown** JSON key
+(a key with no matching field) and keeps the struct's default (its member
+initializer) for any **missing** key. For other policies call `parse<S>`
+directly:
+
+```cpp
+using boost_config::parse;
+using boost_config::parse_options;
+
+// tolerate unknown keys:
+auto a = parse<MyConfig>(jv, {.reject_unknown = false});
+
+// require every field to be present (a missing key throws):
+auto b = parse<MyConfig>(jv, {.require_all = true});
+```
+
+| option           | default | effect when triggered                         |
+|------------------|---------|-----------------------------------------------|
+| `reject_unknown` | `true`  | a JSON key with no field → `config_error`     |
+| `require_all`    | `false` | a field with no JSON key → `config_error`     |
+
+`value_to<S>` uses the defaults `{reject_unknown = true, require_all = false}`.
+
+## Jsonnet factory
+
+`jsonnet_factory<T>()` returns the contents of a `.libjsonnet` module: a Jsonnet
+function that constructs an object matching the schema, with every docstring
+carried through as a comment.
+
+```cpp
+std::cout << boost_config::jsonnet_factory<MyParams>();
+```
+
+```jsonnet
+// myparams.libjsonnet
+// @brief Construct a MyParams object
+// @param a (int) doc for a
+// @param b (int) doc for b
+// @param c (int) doc for c
+function (a=1, b=2, c=3) { a: a, b: b, c: c }
+```
+
+Nested struct fields recurse by a naming convention: the nested factory lives in
+its own lower-cased module, which is imported and invoked with the nested
+defaults.
+
+```jsonnet
+// mystruct.libjsonnet
+// @brief Construct a MyStruct object
+// @param myparams (MyParams) doc for the whole myparams group
+local MyParams = import "myparams.libjsonnet";
+function (myparams=MyParams(a=1, b=2, c=3)) { myparams: myparams }
+```
+
+To emit the whole set of modules for a schema tree, use `jsonnet_factories<T>()`,
+which returns a `std::map<std::string, std::string>` of module-name → contents
+(for `T` and every nested struct type), ready to write to
+`<module>.libjsonnet` files:
+
+```cpp
+for (auto const& [mod, text] : boost_config::jsonnet_factories<MyStruct>()) {
+    std::ofstream(mod + ".libjsonnet") << text;   // mystruct.libjsonnet, myparams.libjsonnet
+}
+```
+
+These `.libjsonnet` files are consumed by the suite's Jsonnet engine, which is
+the go-jsonnet-backed `libjsonnet` Spack virtual (see the project's
+`jsonnet-engine-virtual` note) — the same engine the rest of the configuration
+uses. The emitted factories give a node's users a documented, defaulted
+constructor for that node's configuration object.
+
+Notes:
+
+- The `@param` line records the field name, type, and default even for
+  undocumented fields (no trailing prose in that case).
+- Leaf defaults are formatted as Jsonnet literals: `int`/`bool` as-is, floats
+  with a decimal point (`2.0`), strings quoted, vectors as `[...]`.
+- Type names come from `type_name<T>()` (demangled, namespace-stripped for
+  structs); override with a `config_type_name<T>` specialization if needed.
+- Only nested struct **fields** are walked for imports/recursion; the element
+  type of a `std::vector<Struct>` is not (its default is an empty array).
 
 ## Build
 
@@ -24,4 +186,23 @@ is external):
 ```bash
 ./umbrella gcc15 config boost-config
 ./umbrella gcc15 build boost-config
+ctest --test-dir builds/envs/gcc15/boost-config
+```
+
+Standalone (against a Spack view providing Boost ≥ 1.84), via the bundled
+`CMakePresets.json`:
+
+```bash
+export CC=$(command -v gcc) CXX=$(command -v g++)
+export XEROSERE_VIEW=/path/to/spack/view
+cmake --preset default
+cmake --build --preset default
+ctest --preset default
+```
+
+As a dependency of another CMake package:
+
+```cmake
+find_package(boost_config CONFIG REQUIRED)
+target_link_libraries(my_node PRIVATE boost_config::boost_config)
 ```

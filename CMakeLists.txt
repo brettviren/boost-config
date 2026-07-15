@@ -43,6 +43,12 @@ include(GNUInstallDirs)
 install(TARGETS boost_config
   EXPORT boost_configTargets
 )
+
+# Schema-discovery CLI (single-file uv/PEP-723 Python script; header-only lib is
+# unaffected).  Installed to bin/ for convenience.
+install(PROGRAMS tools/boost-config-schemas
+  DESTINATION "${CMAKE_INSTALL_BINDIR}"
+)
 install(DIRECTORY boost_config/
   DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/boost_config"
   FILES_MATCHING PATTERN "*.hpp"

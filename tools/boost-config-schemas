@@ -1,0 +1,165 @@
+#!/usr/bin/env -S uv run --script
+# -*- python -*-
+#
+# /// script
+# requires-python = ">=3.10"
+# dependencies = []
+# ///
+#
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026, Brookhaven Science Associates, LLC
+
+"""Discover boost-config schemas advertised by a plugin and emit their Jsonnet.
+
+A C++ config struct built with boost-config becomes discoverable when a plugin
+exports it with the BOOST_CONFIG_EXPORT(suffix, Type) macro.  That emits a
+C-linkage function
+
+    const char* boost_config_factories__<suffix>()
+
+returning boost_config::factories_json<Type>() -- a JSON object mapping each
+Jsonnet module name to that module's .libjsonnet contents (the type and every
+nested struct type).
+
+This tool finds those functions in a shared library by scanning its dynamic
+symbol table for the boost_config_factories__ prefix, dlopen()s the library,
+calls each function, and either prints the modules or writes them out as
+<module>.libjsonnet files.
+
+Because it dlopen()s the plugin, the plugin's own shared-library dependencies
+must be resolvable at run time (e.g. set LD_LIBRARY_PATH the same way you would
+to run the host application that loads the plugin).
+
+Usage:
+    boost-config-schemas [-o OUTDIR | -l] PATH [PATH ...]
+
+PATH is a plugin shared library, or a directory (its top-level *.so are scanned).
+"""
+
+import argparse
+import ctypes
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+PREFIX = "boost_config_factories__"
+
+
+def die(msg: str) -> "typing.NoReturn":  # noqa: F821
+    print(f"boost-config-schemas: {msg}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def find_export_symbols(sofile: Path) -> list[str]:
+    """Return the boost_config_factories__* symbols defined in a shared library."""
+    nm = shutil.which("nm")
+    if not nm:
+        die("the 'nm' tool (binutils) is required to scan symbols but was not found on PATH")
+    try:
+        out = subprocess.run(
+            [nm, "-D", "--defined-only", str(sofile)],
+            check=True, capture_output=True, text=True,
+        ).stdout
+    except subprocess.CalledProcessError as exc:
+        die(f"nm failed on {sofile}: {exc.stderr.strip()}")
+
+    syms = []
+    for line in out.splitlines():
+        # "<addr> <type> <name>"; a defined symbol has 3 fields.
+        parts = line.split()
+        if len(parts) < 3:
+            continue
+        name = parts[-1]
+        if name.startswith(PREFIX):
+            syms.append(name)
+    return sorted(set(syms))
+
+
+def call_factory(lib: ctypes.CDLL, symbol: str) -> dict:
+    """Call one exported factory function and parse its JSON bundle."""
+    func = getattr(lib, symbol)
+    func.restype = ctypes.c_char_p
+    func.argtypes = []
+    raw = func()
+    if raw is None:
+        die(f"{symbol}() returned null")
+    return json.loads(raw.decode("utf-8"))
+
+
+def schemas_from(sofile: Path) -> dict[str, dict]:
+    """Map each export symbol in a library to its {module: contents} bundle."""
+    symbols = find_export_symbols(sofile)
+    if not symbols:
+        return {}
+    try:
+        lib = ctypes.CDLL(str(sofile))
+    except OSError as exc:
+        die(f"could not dlopen {sofile} (are its dependencies on LD_LIBRARY_PATH?):\n  {exc}")
+    return {sym: call_factory(lib, sym) for sym in symbols}
+
+
+def iter_libraries(paths: list[Path]):
+    for p in paths:
+        if p.is_dir():
+            yield from sorted(p.glob("*.so"))
+        else:
+            yield p
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(
+        prog="boost-config-schemas",
+        description="Discover boost-config schemas in a plugin and emit their Jsonnet factories.",
+    )
+    ap.add_argument("paths", metavar="PATH", nargs="+", type=Path,
+                    help="plugin shared library, or a directory of *.so")
+    g = ap.add_mutually_exclusive_group()
+    g.add_argument("-o", "--output-dir", type=Path, metavar="DIR",
+                   help="write <module>.libjsonnet files here (default: print to stdout)")
+    g.add_argument("-l", "--list", action="store_true",
+                   help="only list the discovered schema symbols per library")
+    args = ap.parse_args()
+
+    # Collect module -> contents across all libraries, checking for conflicts.
+    modules: dict[str, str] = {}
+    found_any = False
+    for sofile in iter_libraries(args.paths):
+        if not sofile.exists():
+            die(f"no such file: {sofile}")
+        bundles = schemas_from(sofile)
+        if args.list:
+            names = ", ".join(sorted(bundles)) or "(none)"
+            print(f"{sofile}: {names}")
+        if bundles:
+            found_any = True
+        for sym, bundle in bundles.items():
+            for mod, contents in bundle.items():
+                if mod in modules and modules[mod] != contents:
+                    die(f"conflicting contents for module '{mod}' (from {sofile}:{sym})")
+                modules[mod] = contents
+
+    if args.list:
+        return 0
+
+    if not found_any:
+        die("no boost-config schema exports found (looked for the "
+            f"'{PREFIX}' symbol prefix)")
+
+    if args.output_dir:
+        args.output_dir.mkdir(parents=True, exist_ok=True)
+        for mod, contents in sorted(modules.items()):
+            out = args.output_dir / f"{mod}.libjsonnet"
+            out.write_text(contents)
+            print(f"wrote {out}")
+    else:
+        for mod, contents in sorted(modules.items()):
+            sys.stdout.write(contents)
+            if not contents.endswith("\n"):
+                sys.stdout.write("\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

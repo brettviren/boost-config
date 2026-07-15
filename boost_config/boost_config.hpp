@@ -13,4 +13,4 @@
 #define BOOST_CONFIG_VERSION_MINOR 1
 #define BOOST_CONFIG_VERSION_PATCH 0
 
-namespace boost_config {}
+#include "boost_config/Documented.hpp"

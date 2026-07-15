@@ -14,3 +14,4 @@
 #define BOOST_CONFIG_VERSION_PATCH 0
 
 #include "boost_config/Documented.hpp"
+#include "boost_config/type_name.hpp"

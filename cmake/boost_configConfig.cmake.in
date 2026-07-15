@@ -1,0 +1,10 @@
+@PACKAGE_INIT@
+
+# boost_config: header-only config-schema helpers for Phlex nodes.
+# Target: boost_config::boost_config
+# Deps: Boost (PFR + JSON + Core, all via the Boost::json component).
+
+include(CMakeFindDependencyMacro)
+find_dependency(Boost CONFIG COMPONENTS json)
+
+include("${CMAKE_CURRENT_LIST_DIR}/boost_configTargets.cmake")

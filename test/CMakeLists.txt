@@ -13,3 +13,7 @@ add_test(NAME type_name COMMAND test_type_name)
 add_executable(test_json test_json.cpp)
 target_link_libraries(test_json PRIVATE boost_config)
 add_test(NAME json COMMAND test_json)
+
+add_executable(test_jsonnet test_jsonnet.cpp)
+target_link_libraries(test_jsonnet PRIVATE boost_config)
+add_test(NAME jsonnet COMMAND test_jsonnet)

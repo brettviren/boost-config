@@ -9,3 +9,7 @@ add_test(NAME documented COMMAND test_documented)
 add_executable(test_type_name test_type_name.cpp)
 target_link_libraries(test_type_name PRIVATE boost_config)
 add_test(NAME type_name COMMAND test_type_name)
+
+add_executable(test_json test_json.cpp)
+target_link_libraries(test_json PRIVATE boost_config)
+add_test(NAME json COMMAND test_json)

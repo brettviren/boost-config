@@ -15,3 +15,4 @@
 
 #include "boost_config/Documented.hpp"
 #include "boost_config/type_name.hpp"
+#include "boost_config/json.hpp"

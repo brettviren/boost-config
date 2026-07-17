@@ -8,3 +8,7 @@ include(CMakeFindDependencyMacro)
 find_dependency(Boost CONFIG COMPONENTS json)
 
 include("${CMAKE_CURRENT_LIST_DIR}/boost_configTargets.cmake")
+
+# boost_config_add_libjsonnet(): generate/install <module>.libjsonnet factories
+# for a dependent package's config schemas.
+include("${CMAKE_CURRENT_LIST_DIR}/boost_configMacros.cmake")

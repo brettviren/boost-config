@@ -73,5 +73,6 @@ configure_package_config_file(
 install(FILES
   "${CMAKE_CURRENT_BINARY_DIR}/boost_configConfig.cmake"
   "${CMAKE_CURRENT_BINARY_DIR}/boost_configConfigVersion.cmake"
+  "${CMAKE_CURRENT_SOURCE_DIR}/cmake/boost_configMacros.cmake"
   DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/boost_config"
 )

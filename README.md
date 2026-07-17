@@ -196,6 +196,27 @@ A discovery tool scans a plugin's dynamic symbol table for the prefix
 files. Field reflection stays on Boost.PFR — no member re-listing, and no
 Boost.Describe annotations are needed.
 
+### Generating factory files at build time (CMake)
+
+A package that depends on boost_config can generate and install the
+`.libjsonnet` factories for its own config schemas with the CMake helper the
+boost_config package provides:
+
+```cmake
+find_package(boost_config REQUIRED)
+# ... define the plugin targets that BOOST_CONFIG_EXPORT their schemas ...
+boost_config_add_libjsonnet(
+  PACKAGE my_package                 # C++ include-subdir / install name
+  ALL                                # build as part of the default target
+  PLUGINS my_plugin_a my_plugin_b    # plugin targets exporting schemas
+)
+```
+
+It runs `boost-config-schemas` against the built plugins, writing
+`<build>/my_package/<module>.libjsonnet`, and installs them to
+`<prefix>/share/jsonnet/my_package/`. The files are re-derived from the C++
+structs on every build, so they never drift and are not committed.
+
 ## Build
 
 Part of the `devel/` super-build (auto-discovered — its only dependency, Boost,

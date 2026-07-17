@@ -1,22 +1,17 @@
 # boost-config
 
-Header-only C++ helpers to describe a user-configuration schema as a plain C++
-`struct` and get, for free:
+The boost-config package provides header-only C++ helpers to use plain C++
+`struct` as a source of object schema.  It provides:
 
 - **`Documented<T>`** — attach a compile-time docstring to a schema field.
-- **`boost::json` (de)serialization** — turn the `boost::json::value` a node
-  receives into the schema struct (`value_to`) and back (`value_from`).
+- **`boost::json` (de)serialization** — convert between `boost::json::value` and
+  a schema struct (`boost::json::value_to`) and back (`boost::json::value_from`).
 - **`jsonnet_factory<T>()`** — emit a Jsonnet constructor function for the
   schema, with the docstrings carried through as comments.
 
-It is built entirely on [Boost](https://www.boost.org/): PFR (compile-time
-aggregate and field-name reflection), JSON, and Core (demangle). Boost ≥ 1.84
-is required for `boost::pfr` field-name reflection; the xerosere `gcc15`
-environment ships Boost 1.90. C++20 is required.
-
-Everything is in namespace `boost_config`. Include the umbrella header
-`boost_config/boost_config.hpp`, or the individual headers
-(`Documented.hpp`, `type_name.hpp`, `json.hpp`, `jsonnet.hpp`, `discovery.hpp`).
+The boost-config package depends on [Boost](https://www.boost.org/) 1.84 or
+later for PFR (compile-time aggregate and field-name reflection), JSON, and Core
+(demangle).  Building requires C++20 (or later).
 
 ## Describing a schema
 

@@ -1,0 +1,108 @@
+# boost-config design
+#
+# Render:  d2 design.d2 design.svg      (or design.png)
+# Two things this models:
+#   1. the library's pieces and how the author's schema struct flows through them
+#   2. the two runtime/build data flows: JSON<->struct config, and schema->Jsonnet
+
+direction: down
+
+classes: {
+  lib:      { style: { fill: "#eef2ff"; stroke: "#4f46e5"; stroke-width: 2 } }
+  schema:   { style: { fill: "#ecfdf5"; stroke: "#059669"; stroke-width: 2 } }
+  tool:     { style: { fill: "#fff7ed"; stroke: "#ea580c"; stroke-width: 2 } }
+  artifact: { style: { fill: "#fefce8"; stroke: "#ca8a04"; stroke-dash: 4 } }
+  ext:      { style: { fill: "#f1f5f9"; stroke: "#64748b" } }
+  note:     { style: { fill: "#fff"; stroke: "#cbd5e1"; font-size: 13; italic: true } }
+}
+
+# ---------------------------------------------------------------------------
+# The header-only library
+# ---------------------------------------------------------------------------
+lib: "boost-config  (header-only, Boost.PFR + JSON + Core)" {
+  class: lib
+  direction: right
+
+  documented: "Documented<T>\n• value + compile-time docstring\n• PFR-transparent (scalars store .value;\n  aggregates inherit T)" { class: lib }
+  traits: "type_name.hpp\n• is_config_struct concept\n• type_name<T>() (+ config_type_name)" { class: lib }
+  json: "json.hpp\n• value_to / value_from via PFR\n• parse<T>(parse_options)\n• BOOST_CONFIG_JSON(S) macro" { class: lib }
+  jsonnet: "jsonnet.hpp\n• jsonnet_factory<T>()\n• jsonnet_factories<T>() (recursive)" { class: lib }
+  discovery: "discovery.hpp\n• factories_json<T>()\n• BOOST_CONFIG_EXPORT(suffix, T)" { class: lib }
+
+  documented -> json: unwrap
+  documented -> jsonnet: unwrap
+  traits -> json: names/keys
+  traits -> jsonnet: names/types
+  jsonnet -> discovery: bundle
+}
+
+# ---------------------------------------------------------------------------
+# The author's schema (example: wire-cell-phlex Executor hierarchy)
+# ---------------------------------------------------------------------------
+schema: "Author schema — plain aggregates (wire_cell_phlex/Config.hpp)" {
+  class: schema
+  direction: right
+
+  exec: "ExecutorConfig\nwct_config, wct_app,\nwct_plugins, wct_tla,\nmodule_label, wct_log_*" { class: schema }
+  ff: "FrameFilterConfig\n{ ExecutorConfig executor;\n  Documented<bool> use_wire_schema }" { class: schema }
+  passthru: "DepoSetToFrameConfig, ... (7 more)\n{ ExecutorConfig executor; }\nvia WCPHLEX_EXECUTOR_NODE_CONFIG" { class: schema }
+
+  ff -> exec: "has-a (composition)"
+  passthru -> exec: "has-a"
+
+  why: "Composition, NOT inheritance:\nBoost.PFR rejects base classes\n(static_assert). Uniform 'executor'\nfield keeps JSON shape consistent." { class: note }
+}
+
+lib.json -> schema: "reflects\n(via BOOST_CONFIG_JSON in the author's namespace)" { style.stroke-dash: 3 }
+
+# ---------------------------------------------------------------------------
+# Flow A — runtime: user config JSON  ->  typed struct  ->  node
+# ---------------------------------------------------------------------------
+runtime: "Flow A — runtime config parsing (a PHLEX node)" {
+  class: ext
+  direction: down
+
+  pcfg: "PHLEX config\n(phlex::configuration)" { class: ext }
+  module: "module .cpp\nto_executor_config():\n{ \"executor\": {...}, [use_wire_schema] }" { class: ext }
+  ctor: "Node ctor(boost::json::object)\nparse_node_config<NodeConfig>" { class: ext }
+  cfg: "NodeConfig instance" { class: schema }
+  base: "Executor(ExecutorConfig)\nconfigures WireCell::Main" { class: ext }
+
+  pcfg -> module: "per-node keys"
+  module -> ctor: "boost::json::object"
+  ctor -> cfg: "value_to (strict; reject_unknown)"
+  cfg -> base: ".executor"
+}
+
+lib.json -> runtime.ctor: "value_to<NodeConfig>" { style.stroke-dash: 3 }
+
+# ---------------------------------------------------------------------------
+# Flow B — build/discovery: schema  ->  .libjsonnet  ->  (back to a config)
+# ---------------------------------------------------------------------------
+build: "Flow B — build-time schema discovery & Jsonnet emission" {
+  class: tool
+  direction: down
+
+  export: "BOOST_CONFIG_EXPORT(NodeConfig)\nin one module .cpp" { class: ext }
+  so: "plugin .so\nexports C symbol:\nboost_config_factories__NodeConfig" { class: artifact }
+  cli: "boost-config-schemas (Python CLI)\nnm scan → dlopen → call → JSON" { class: tool }
+  cmake: "CMake: boost_config_add_libjsonnet()\n(PLUGINS …, ALL)" { class: tool }
+  files: "build/<pkg>/<module>.libjsonnet" { class: artifact }
+  installed: "install → <prefix>/share/jsonnet/<pkg>/" { class: artifact }
+  eval: "jsonnet eval of factory()\n→ JSON object matching the schema" { class: ext }
+
+  export -> so: "compiles into"
+  cmake -> cli: runs
+  cli -> so: "scans + dlopen"
+  so -> cli: "factories_json() string"
+  cli -> files: "-o <build>/<pkg>"
+  files -> installed
+  installed -> eval: "import + call"
+}
+
+lib.discovery -> build.export: "provides macro" { style.stroke-dash: 3 }
+lib.jsonnet -> build.so: "factory text (compiled in)" { style.stroke-dash: 3 }
+schema.exec -> build.export: "the config types" { style.stroke-dash: 3 }
+
+# The round trip: an emitted factory produces exactly the JSON that Flow A parses.
+build.eval -> runtime.module: "round-trip: emitted config feeds value_to" { style: { stroke: "#059669"; stroke-width: 2; stroke-dash: 2 } }

@@ -170,8 +170,10 @@ Notes:
   with a decimal point (`2.0`), strings quoted, vectors as `[...]`.
 - Type names come from `type_name<T>()` (demangled, namespace-stripped for
   structs); override with a `config_type_name<T>` specialization if needed.
-- Only nested struct **fields** are walked for imports/recursion; the element
-  type of a `std::vector<Struct>` is not (its default is an empty array).
+- Nested struct **fields** and the **element type** of a `std::vector`,
+  `std::array`, or `std::map` field (when that element is itself a config
+  struct) are walked for imports/recursion, so the element's factory is emitted
+  and imported (one container level).
 
 ## Plugin schema discovery
 

@@ -34,6 +34,7 @@
 #include <boost/pfr/core_name.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <map>
 #include <sstream>
@@ -47,6 +48,30 @@ namespace boost_config {
 
 template <config_struct S>
 std::string jsonnet_default_invocation(S const& s = S{});
+
+// jsonnet_child_struct_t<V>: the config-struct type reachable from a field of
+// (unwrapped) type V for the purpose of Jsonnet import/recursion — V itself if
+// V is a config struct, the element type of a std::vector/std::array/std::map
+// if that element is a config struct, else void.  (One container level; the
+// element factory is imported so a caller can construct list/map entries.)
+template <class V>
+struct jsonnet_child_struct {
+    using type = std::conditional_t<is_config_struct_v<V>, V, void>;
+};
+template <class U, class A>
+struct jsonnet_child_struct<std::vector<U, A>> {
+    using type = std::conditional_t<is_config_struct_v<U>, U, void>;
+};
+template <class U, std::size_t N>
+struct jsonnet_child_struct<std::array<U, N>> {
+    using type = std::conditional_t<is_config_struct_v<U>, U, void>;
+};
+template <class K, class U, class C, class A>
+struct jsonnet_child_struct<std::map<K, U, C, A>> {
+    using type = std::conditional_t<is_config_struct_v<U>, U, void>;
+};
+template <class V>
+using jsonnet_child_struct_t = typename jsonnet_child_struct<V>::type;
 
 namespace detail {
 
@@ -196,8 +221,9 @@ std::string jsonnet_factory()
                                  jsonnet_field_default(as_value(boost::pfr::get<I>(t))));
                 body_pairs.push_back(name + ": " + name);
 
-                if constexpr (is_config_struct_v<V>) {
-                    imports.emplace_back(type_name<V>(), jsonnet_module_name<V>());
+                using Child = jsonnet_child_struct_t<V>;
+                if constexpr (!std::is_void_v<Child>) {
+                    imports.emplace_back(type_name<Child>(), jsonnet_module_name<Child>());
                 }
             }(),
             ...);
@@ -246,8 +272,9 @@ void collect_factories(std::map<std::string, std::string>& out)
             [&] {
                 using F = std::remove_cvref_t<decltype(boost::pfr::get<I>(t))>;
                 using V = field_value_type_t<F>;
-                if constexpr (is_config_struct_v<V>) {
-                    collect_factories<V>(out);
+                using Child = jsonnet_child_struct_t<V>;
+                if constexpr (!std::is_void_v<Child>) {
+                    collect_factories<Child>(out);
                 }
             }(),
             ...);

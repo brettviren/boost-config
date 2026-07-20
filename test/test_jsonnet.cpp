@@ -116,5 +116,21 @@ int main()
               "map @param type is object");
     }
 
+    // vector<Struct> field: the element type's factory is emitted and imported.
+    {
+        struct Leaf {
+            Documented<int> v{1, "v"};
+        };
+        struct Holder {
+            Documented<std::vector<Leaf>> items{{}, "leaves"};
+        };
+        auto facs = jsonnet_factories<Holder>();
+        check(facs.count("holder") == 1 && facs.count("leaf") == 1,
+              "vector<Struct> element factory emitted");
+        check(jsonnet_factory<Holder>().find("local Leaf = import \"leaf.libjsonnet\";") !=
+                  std::string::npos,
+              "vector<Struct> element imported");
+    }
+
     return fails ? 1 : 0;
 }

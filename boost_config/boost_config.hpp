@@ -15,6 +15,7 @@
 
 #include "boost_config/Documented.hpp"
 #include "boost_config/type_name.hpp"
+#include "boost_config/scalar_coerce.hpp"
 #include "boost_config/json.hpp"
 #include "boost_config/jsonnet.hpp"
 #include "boost_config/discovery.hpp"

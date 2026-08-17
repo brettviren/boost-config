@@ -33,6 +33,7 @@
 // parse<S>(jv, opts) directly for other policies.
 
 #include "boost_config/Documented.hpp"
+#include "boost_config/scalar_coerce.hpp"
 #include "boost_config/type_name.hpp"
 
 #include <boost/json.hpp>
@@ -102,6 +103,15 @@ void deserialize_value(V& out, boost::json::value const& jv, parse_options opts)
         }
     }
     else {
+        // A string targeting a scalar type that opted into coercion (see
+        // config_string_scalar / scalar_coerce.hpp) is evaluated by the
+        // type's parse(); a JSON number keeps the ordinary value_to path.
+        if constexpr (config_string_scalar<V>::enabled) {
+            if (jv.is_string()) {
+                out = config_string_scalar<V>::parse(std::string_view(jv.as_string()));
+                return;
+            }
+        }
         out = boost::json::value_to<V>(jv);
     }
 }

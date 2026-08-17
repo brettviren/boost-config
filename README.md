@@ -114,6 +114,27 @@ auto b = parse<MyConfig>(jv, {.require_all = true});
 
 `value_to<S>` uses the defaults `{reject_unknown = true, require_all = false}`.
 
+### String → scalar coercion
+
+By default a JSON string handed to a numeric field is an error. Languages that
+cannot express "a number times a unit" (JSON, YAML, FHiCL) sometimes need to
+carry such a value as a string, e.g. `"1.5 * cm"`. The customization point
+`config_string_scalar<V>` (`boost_config/scalar_coerce.hpp`) lets a downstream
+opt a scalar type into evaluating a string:
+
+```cpp
+template <> struct boost_config::config_string_scalar<double> {
+    static constexpr bool enabled = true;
+    static double parse(std::string_view text);   // string → value
+};
+```
+
+It is consulted **only** when the JSON node is a string; a JSON number always
+takes the ordinary `value_to<V>` path, so enabling it never changes how numeric
+literals are read. The primary template leaves coercion disabled, so this is
+inert unless a specialization opts in. See the `hep-config` package, which wires
+this to `hep::units::parse` for all floating-point types.
+
 ## Jsonnet factory
 
 `jsonnet_factory<T>()` returns the contents of a `.libjsonnet` module: a Jsonnet
